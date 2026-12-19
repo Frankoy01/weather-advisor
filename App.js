@@ -60,6 +60,11 @@ const THEMES = {
     glassTop: 'rgba(255, 255, 255, 0.24)',
     blurIntensity: 34,
     blurTint: 'dark',
+    badges: {
+      Normal: { bg: 'rgba(52, 211, 153, 0.18)', border: 'rgba(52, 211, 153, 0.36)', text: '#6EE7B7' },
+      Caution: { bg: 'rgba(251, 191, 36, 0.18)', border: 'rgba(251, 191, 36, 0.36)', text: '#FDE68A' },
+      Warning: { bg: 'rgba(248, 113, 113, 0.22)', border: 'rgba(248, 113, 113, 0.42)', text: '#FCA5A5' },
+    },
   },
   light: {
     primary: '#0F172A',
@@ -72,6 +77,11 @@ const THEMES = {
     glassTop: 'rgba(255, 255, 255, 0.85)',
     blurIntensity: 44,
     blurTint: 'light',
+    badges: {
+      Normal: { bg: 'rgba(16, 185, 129, 0.16)', border: 'rgba(5, 150, 105, 0.28)', text: '#047857' },
+      Caution: { bg: 'rgba(245, 158, 11, 0.18)', border: 'rgba(217, 119, 6, 0.3)', text: '#B45309' },
+      Warning: { bg: 'rgba(239, 68, 68, 0.16)', border: 'rgba(220, 38, 38, 0.3)', text: '#B91C1C' },
+    },
   },
 };
 
@@ -212,31 +222,81 @@ function haversineKm(lat1, lon1, lat2, lon2) {
 
 function getLocalAdvisory(municipalityId, weather) {
   const { category } = mapWeatherCode(weather.weatherCode);
-  const isWharfTown = municipalityId === 'jordan' || municipalityId === 'buenavista';
-  const wharfName = municipalityId === 'jordan' ? 'Jordan Wharf' : 'Buenavista Wharf';
+  const isDay = weather.isDay !== false;
+  const wind = Math.round(weather.windKmh);
+  const rain = weather.rainChance;
+  const feels = weather.feelsLikeC;
+  const isRainy = category === 'rain' || rain >= 60;
+  const isStorm = category === 'storm';
+  const wharfName =
+    municipalityId === 'jordan'
+      ? 'Jordan Wharf'
+      : municipalityId === 'buenavista'
+        ? 'Buenavista Wharf'
+        : 'Jordan & Buenavista';
 
-  if (category === 'storm') {
-    return isWharfTown
-      ? `Thunderstorm active. Expect choppy seas and possible pumpboat delays at ${wharfName}; stay indoors until lightning clears.`
-      : 'Thunderstorm nearby. Avoid open coastal roads and tall trees, and keep rain gear ready.';
+  const level =
+    isStorm || wind >= 30 || (isDay && feels >= 40)
+      ? 'Warning'
+      : isRainy || wind >= 18 || (isDay && feels >= 35)
+        ? 'Caution'
+        : 'Normal';
+
+  let summary;
+  if (isStorm) {
+    summary = 'Thunderstorm active across the island; stay indoors and delay exposed coastal trips.';
+  } else if (isRainy) {
+    summary = isDay
+      ? 'Passing showers expected across Guimaras; keep rain gear handy.'
+      : 'Evening showers moving across Guimaras; expect wet coastal roads.';
+  } else if (isDay && feels >= 35) {
+    summary = 'High daytime heat index; hydrate often and limit midday sun exposure.';
+  } else if (wind >= 18) {
+    summary = `Breezy winds (${wind} km/h) along the strait; expect spray near coastal wharves.`;
+  } else if (!isDay) {
+    summary = 'Calm evening across Guimaras with comfortable night air and clear visibility.';
+  } else {
+    summary = 'Steady island breezes and clear visibility for coastal travel today.';
   }
-  if (isWharfTown && weather.windKmh >= 18) {
-    return `Breezy winds (${Math.round(weather.windKmh)} km/h) around ${wharfName}. Expect spray on Iloilo Strait crossings and secure loose gear.`;
-  }
-  if (category === 'rain' || weather.rainChance >= 60) {
-    return isWharfTown
-      ? `Passing rain near ${wharfName}. Pack a light raincoat and allow extra time for wharf boarding.`
-      : 'Rain likely across local roads. Carry an umbrella and watch for slick curves on coastal routes.';
-  }
-  if (weather.feelsLikeC >= 35) {
-    return 'High coastal heat index. Hydrate frequently, wear breathable layers, and seek shade during midday hours.';
-  }
-  if (weather.feelsLikeC >= 32) {
-    return 'Warm and humid island air. Bring water and sun protection if traveling between coastal barangays.';
-  }
-  return isWharfTown
-    ? `Calm crossing conditions near ${wharfName}. Light breeze and clear visibility along the strait.`
-    : 'Pleasant island weather with steady breezes. Great visibility for coastal travel and outdoor errands.';
+
+  const wharfValue =
+    isStorm || wind >= 30
+      ? `Check Coast Guard & ${wharfName} boat advisories`
+      : wind >= 18
+        ? `Breezy & choppy near ${wharfName} (${wind} km/h)`
+        : `Calm crossing at ${wharfName}`;
+
+  const commuteIcon = isStorm || category === 'rain' || rain >= 50 ? 'umbrella' : 'navigation';
+  const commuteValue = isStorm
+    ? 'Avoid exposed roads; expect heavy downpours'
+    : isRainy
+      ? 'Bring rain gear; slick coastal curves'
+      : rain >= 35
+        ? 'Pack a light umbrella for brief showers'
+        : 'Dry roads and clear visibility';
+
+  const outdoorIcon = isDay ? 'thermometer' : 'moon';
+  const outdoorValue = !isDay
+    ? isStorm || category === 'rain'
+      ? 'Best to stay indoors tonight'
+      : feels >= 30
+        ? 'Warm, humid night; wear light layers'
+        : 'Comfortable evening air for outdoor plans'
+    : feels >= 35
+      ? 'Hydrate often; seek shade during peak heat'
+      : feels >= 31
+        ? 'Warm sun; bring water and sun protection'
+        : 'Pleasant daytime warmth for island errands';
+
+  return {
+    level,
+    summary,
+    items: [
+      { icon: 'compass', label: 'Wharf', value: wharfValue },
+      { icon: commuteIcon, label: 'Commute', value: commuteValue },
+      { icon: outdoorIcon, label: 'Outdoor', value: outdoorValue },
+    ],
+  };
 }
 
 function SkyBackdrop({ category, isDark, flashOpacity }) {
@@ -729,7 +789,8 @@ export default function App() {
   const activeWeather = weatherByMunicipality[activeMunicipality.id];
   const activeCondition = mapWeatherCode(activeWeather.weatherCode);
   const skyColors = (isDark ? SKY_PALETTES.dark : SKY_PALETTES.light)[activeCondition.category] || SKY_PALETTES.dark.partly_cloudy;
-  const advisoryText = getLocalAdvisory(activeMunicipality.id, activeWeather);
+  const advisory = getLocalAdvisory(activeMunicipality.id, activeWeather);
+  const badgeStyle = theme.badges[advisory.level] || theme.badges.Normal;
   const heatTier = getHeatTier(activeWeather.feelsLikeC);
 
   const stats = [
@@ -859,11 +920,33 @@ export default function App() {
 
           {/* 5. Compact Advisory Card */}
           <GlassCard theme={theme} radius={22} style={styles.sectionCard} contentStyle={styles.advisoryContent}>
-            <View style={[styles.rowCenter, styles.advisoryHeader]}>
-              <Feather name="compass" size={14} color={theme.accent} />
-              <Text style={[styles.advisoryTitle, { color: theme.primary }]}>Advisory</Text>
+            <View style={[styles.rowBetween, styles.advisoryHeader]}>
+              <View style={[styles.rowCenter, styles.advisoryTitleRow]}>
+                <Feather name="compass" size={14} color={theme.accent} />
+                <Text style={[styles.advisoryTitle, { color: theme.primary }]}>Advisory</Text>
+              </View>
+              <View
+                style={[
+                  styles.advisoryBadge,
+                  { backgroundColor: badgeStyle.bg, borderColor: badgeStyle.border },
+                ]}
+              >
+                <Text style={[styles.advisoryBadgeText, { color: badgeStyle.text }]}>
+                  {advisory.level}
+                </Text>
+              </View>
             </View>
-            <Text style={[styles.advisoryText, { color: theme.secondary }]}>{advisoryText}</Text>
+            <Text style={[styles.advisoryText, { color: theme.secondary }]}>{advisory.summary}</Text>
+            <View style={[styles.advisoryDivider, { backgroundColor: theme.divider }]} />
+            <View style={styles.advisoryRows}>
+              {advisory.items.map((item) => (
+                <View key={item.label} style={styles.advisoryItemRow}>
+                  <Feather name={item.icon} size={13} color={theme.accent} style={styles.advisoryItemIcon} />
+                  <Text style={[styles.advisoryItemLabel, { color: theme.primary }]}>{item.label}</Text>
+                  <Text style={[styles.advisoryItemValue, { color: theme.secondary }]}>{item.value}</Text>
+                </View>
+              ))}
+            </View>
           </GlassCard>
 
           {/* 6. Around Guimaras 2x2 Grid */}
@@ -1000,10 +1083,19 @@ const styles = StyleSheet.create({
   statDivider: { width: 1, height: 36 },
   statValue: { fontSize: 15, fontWeight: '700', marginTop: 2 },
   statLabel: { fontSize: 11.5, fontWeight: '500' },
-  advisoryContent: { paddingHorizontal: 16, paddingVertical: 13 },
-  advisoryHeader: { justifyContent: 'flex-start', gap: 6, marginBottom: 5 },
+  advisoryContent: { paddingHorizontal: 15, paddingVertical: 12 },
+  advisoryHeader: { marginBottom: 6 },
+  advisoryTitleRow: { gap: 6 },
   advisoryTitle: { fontSize: 13, fontWeight: '700', letterSpacing: 0.2 },
-  advisoryText: { fontSize: 13, lineHeight: 18.5, fontWeight: '400' },
+  advisoryBadge: { paddingHorizontal: 8, paddingVertical: 2.5, borderRadius: 999, borderWidth: 1 },
+  advisoryBadgeText: { fontSize: 10.5, fontWeight: '700', letterSpacing: 0.3 },
+  advisoryText: { fontSize: 12.5, lineHeight: 17.5, fontWeight: '400' },
+  advisoryDivider: { height: 1, marginVertical: 9 },
+  advisoryRows: { gap: 6 },
+  advisoryItemRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  advisoryItemIcon: { marginTop: 2, marginRight: 7 },
+  advisoryItemLabel: { width: 64, fontSize: 12, fontWeight: '700', lineHeight: 16.5 },
+  advisoryItemValue: { flex: 1, fontSize: 12, lineHeight: 16.5, fontWeight: '400' },
   sectionBlock: { marginTop: 6, marginBottom: 10 },
   sectionHeaderRow: { alignItems: 'baseline', marginBottom: 10, paddingHorizontal: 2 },
   sectionHeading: { fontSize: 15.5, fontWeight: '700', letterSpacing: -0.2 },
