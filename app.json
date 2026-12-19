@@ -1,0 +1,22 @@
+{
+  "expo": {
+    "name": "Guimaras Weather",
+    "slug": "guimaras-weather",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Guimaras Weather uses your location to detect the nearest municipality in Guimaras."
+      }
+    },
+    "android": {
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "web": {}
+  }
+}
